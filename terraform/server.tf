@@ -1,0 +1,138 @@
+# ---------- IAM role: what EC2 is allowed to do ----------
+
+resource "aws_iam_role" "app" {
+  name = "todo-app"
+
+  # Only EC2 servers can use this role.
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "ec2.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+# Allow downloading Docker images from ECR.
+resource "aws_iam_role_policy_attachment" "ecr" {
+  role       = aws_iam_role.app.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly"
+}
+
+# Allow reading the database password, and logging in with Session Manager.
+resource "aws_iam_role_policy" "ssm" {
+  name = "todo-ssm"
+  role = aws_iam_role.app.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        # Read this one password and no other parameter.
+        Effect   = "Allow"
+        Action   = "ssm:GetParameter"
+        Resource = aws_ssm_parameter.db_password.arn
+      },
+      {
+        # The minimum Session Manager needs. These don't support limiting by resource.
+        Effect = "Allow"
+        Action = [
+          "ssm:UpdateInstanceInformation",
+          "ssmmessages:CreateControlChannel",
+          "ssmmessages:CreateDataChannel",
+          "ssmmessages:OpenControlChannel",
+          "ssmmessages:OpenDataChannel",
+        ]
+        Resource = "*"
+      },
+    ]
+  })
+}
+
+# EC2 needs the role wrapped in an "instance profile".
+resource "aws_iam_instance_profile" "app" {
+  name = "todo-app"
+  role = aws_iam_role.app.name
+}
+
+# ---------- Launch template: how to create a server ----------
+
+# The newest Amazon Linux 2023 for ARM processors.
+data "aws_ssm_parameter" "amazon_linux" {
+  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
+}
+
+resource "aws_launch_template" "app" {
+  name                   = "todo-app"
+  image_id               = data.aws_ssm_parameter.amazon_linux.insecure_value
+  instance_type          = "t4g.micro"
+  vpc_security_group_ids = [aws_security_group.app.id]
+
+  iam_instance_profile {
+    name = aws_iam_instance_profile.app.name
+  }
+
+  # The script each new server runs. The values below fill in its ${...} parts.
+  user_data = base64encode(templatefile("${path.module}/startup.sh", {
+    region            = var.aws_region
+    repository_url    = aws_ecr_repository.app.repository_url
+    app_version       = var.app_version
+    db_address        = aws_db_instance.main.address
+    db_password_param = aws_ssm_parameter.db_password.name
+  }))
+}
+
+# ---------- Auto Scaling group: keeps one server running ----------
+
+resource "aws_autoscaling_group" "app" {
+  name                = "todo-app"
+  vpc_zone_identifier = [for subnet in aws_subnet.app : subnet.id]
+  target_group_arns   = [aws_lb_target_group.app.arn]
+
+  desired_capacity = 1
+  min_size         = 1
+  max_size         = 2 # room for a new server to start before the old one stops
+
+  # Replace a server that fails the load balancer's health check. New servers
+  # get 5 minutes to start first.
+  health_check_type         = "ELB"
+  health_check_grace_period = 300
+
+  launch_template {
+    id      = aws_launch_template.app.id
+    version = aws_launch_template.app.latest_version
+  }
+
+  # When the launch template changes, start a new server, then remove the old one.
+  instance_refresh {
+    strategy = "Rolling"
+    preferences {
+      min_healthy_percentage = 100
+      max_healthy_percentage = 200
+    }
+  }
+
+  # The name and project shown on the server in the EC2 console.
+  tag {
+    key                 = "Name"
+    value               = "todo-app"
+    propagate_at_launch = true
+  }
+
+  tag {
+    key                 = "Project"
+    value               = "aws-production-infra"
+    propagate_at_launch = true
+  }
+
+  # The startup script needs the internet and its permissions, so create these first.
+  depends_on = [
+    aws_route.app_internet,
+    aws_route_table_association.app,
+    aws_iam_role_policy_attachment.ecr,
+    aws_iam_role_policy.ssm,
+    aws_vpc_security_group_egress_rule.app_to_anywhere,
+    aws_vpc_security_group_ingress_rule.db_from_app,
+  ]
+}

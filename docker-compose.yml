@@ -1,0 +1,29 @@
+# For running on your Mac only. The password here is never used on AWS.
+services:
+  app:
+    build: .
+    # Update the database tables, then start the app.
+    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://tasks:tasks@db:5432/tasks
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tasks
+      POSTGRES_PASSWORD: tasks
+      POSTGRES_DB: tasks
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U tasks -d tasks"]
+      interval: 2s
+      retries: 15
+
+volumes:
+  db-data:

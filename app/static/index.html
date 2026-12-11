@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>To-do list</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>To-do list</h1>
+
+    <form id="add-form">
+      <input id="title" aria-label="New task" placeholder="What needs doing?" maxlength="200" required>
+      <button>Add</button>
+    </form>
+
+    <label>Show
+      <select id="filter">
+        <option value="">All</option>
+        <option value="todo">To do</option>
+        <option value="in_progress">In progress</option>
+        <option value="done">Done</option>
+      </select>
+    </label>
+
+    <p id="message" role="status"></p>
+    <ul id="tasks"></ul>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
