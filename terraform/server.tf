@@ -60,6 +60,21 @@ resource "aws_iam_role_policy" "ssm" {
   })
 }
 
+# Allow saving the app's messages in CloudWatch.
+resource "aws_iam_role_policy" "logs" {
+  name = "todo-logs"
+  role = aws_iam_role.app.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+      Resource = "${aws_cloudwatch_log_group.app.arn}:*"
+    }]
+  })
+}
+
 # EC2 needs the role wrapped in an "instance profile".
 resource "aws_iam_instance_profile" "app" {
   name = "todo-app"
@@ -90,6 +105,7 @@ resource "aws_launch_template" "app" {
     app_version_param = data.aws_ssm_parameter.app_version.name
     db_address        = aws_db_instance.main.address
     db_password_param = aws_ssm_parameter.db_password.name
+    log_group         = aws_cloudwatch_log_group.app.name
   }))
 }
 
@@ -120,6 +136,7 @@ resource "aws_autoscaling_group" "app" {
     preferences {
       min_healthy_percentage = 100
       max_healthy_percentage = 200
+      instance_warmup        = 420 # 7 minutes, because health checks only count after 5
     }
   }
 
@@ -142,6 +159,7 @@ resource "aws_autoscaling_group" "app" {
     aws_route_table_association.app,
     aws_iam_role_policy_attachment.ecr,
     aws_iam_role_policy.ssm,
+    aws_iam_role_policy.logs,
     aws_vpc_security_group_egress_rule.app_to_anywhere,
     aws_vpc_security_group_ingress_rule.db_from_app,
   ]

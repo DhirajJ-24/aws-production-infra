@@ -25,6 +25,11 @@ export DATABASE_URL="postgresql+psycopg://tasks:$PASSWORD@${db_address}:5432/tas
 # 4. Create or update the database tables.
 docker run --rm -e DATABASE_URL "$IMAGE" alembic upgrade head
 
-# 5. Start the app. Docker restarts it if it crashes or the server reboots.
+# 5. Start the app, and send its messages to CloudWatch. Docker restarts it if
+# it crashes or the server reboots.
 docker run -d --name app --restart always -p 8000:8000 \
+  --log-driver awslogs \
+  --log-opt awslogs-region="${region}" \
+  --log-opt awslogs-group="${log_group}" \
+  --log-opt awslogs-stream="$(hostname)" \
   -e DATABASE_URL -e APP_VERSION="$VERSION" "$IMAGE"
