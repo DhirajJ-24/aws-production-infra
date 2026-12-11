@@ -1,3 +1,13 @@
+# ---------- Created by the bootstrap folder: looked up here ----------
+
+data "aws_ecr_repository" "app" {
+  name = "todo-app"
+}
+
+data "aws_ssm_parameter" "app_version" {
+  name = "/todo/app-version"
+}
+
 # ---------- IAM role: what EC2 is allowed to do ----------
 
 resource "aws_iam_role" "app" {
@@ -20,7 +30,7 @@ resource "aws_iam_role_policy_attachment" "ecr" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly"
 }
 
-# Allow reading the database password, and logging in with Session Manager.
+# Allow reading two settings, and logging in with Session Manager.
 resource "aws_iam_role_policy" "ssm" {
   name = "todo-ssm"
   role = aws_iam_role.app.name
@@ -29,10 +39,10 @@ resource "aws_iam_role_policy" "ssm" {
     Version = "2012-10-17"
     Statement = [
       {
-        # Read this one password and no other parameter.
+        # Read the database password and app version, and no other parameter.
         Effect   = "Allow"
         Action   = "ssm:GetParameter"
-        Resource = aws_ssm_parameter.db_password.arn
+        Resource = [aws_ssm_parameter.db_password.arn, data.aws_ssm_parameter.app_version.arn]
       },
       {
         # The minimum Session Manager needs. These don't support limiting by resource.
@@ -76,8 +86,8 @@ resource "aws_launch_template" "app" {
   # The script each new server runs. The values below fill in its ${...} parts.
   user_data = base64encode(templatefile("${path.module}/startup.sh", {
     region            = var.aws_region
-    repository_url    = aws_ecr_repository.app.repository_url
-    app_version       = var.app_version
+    repository_url    = data.aws_ecr_repository.app.repository_url
+    app_version_param = data.aws_ssm_parameter.app_version.name
     db_address        = aws_db_instance.main.address
     db_password_param = aws_ssm_parameter.db_password.name
   }))

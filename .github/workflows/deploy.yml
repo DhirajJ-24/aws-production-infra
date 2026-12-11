@@ -1,0 +1,116 @@
+# On each push to main: test the app, build its Docker image and deploy it.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    # Don't deploy when only documentation or Terraform files change.
+    paths-ignore: ["**.md", "terraform/**"]
+
+# Deploy one push at a time.
+concurrency:
+  group: deploy
+
+# GitHub's own permissions: only read the code.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Install Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13" # the same as in the Dockerfile
+
+      - name: Install the libraries
+        run: pip install -r requirements-dev.txt
+
+      - name: Run the tests
+        run: python -m pytest
+
+  deploy:
+    needs: test # only runs if the tests pass
+    runs-on: ubuntu-24.04-arm # ARM, like our EC2 server
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write # lets GitHub prove to AWS who it is
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Log in to AWS
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-south-2
+          mask-aws-account-id: true # this repo's logs are public
+
+      # The version is the first 7 characters of the commit's ID.
+      - name: Build the image and upload it to ECR
+        run: |
+          VERSION="${GITHUB_SHA::7}"
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+          IMAGE="$REGISTRY/todo-app:$VERSION"
+
+          if aws ecr describe-images --repository-name todo-app --image-ids "imageTag=$VERSION" > /dev/null 2>&1; then
+            echo "$VERSION is already in ECR."
+          else
+            aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+            docker build --provenance=false -t "$IMAGE" .
+            docker push "$IMAGE"
+          fi
+
+      - name: Save the version
+        id: version
+        run: |
+          OLD=$(aws ssm get-parameter --name /todo/app-version --query Parameter.Value --output text)
+          echo "old=$OLD" >> "$GITHUB_OUTPUT"
+          aws ssm put-parameter --name /todo/app-version --value "${GITHUB_SHA::7}" --overwrite
+
+      - name: Replace the server
+        run: |
+          GROUPS_FOUND=$(aws autoscaling describe-auto-scaling-groups \
+            --auto-scaling-group-names todo-app \
+            --query 'length(AutoScalingGroups)' --output text)
+          if [ "$GROUPS_FOUND" = 0 ]; then
+            echo "::notice::The server is off. It will run this version when it's turned on."
+            exit 0
+          fi
+
+          # Start a new server before removing the old one. The new one must run
+          # for 7 minutes first, because health checks only count after 5.
+          ID=$(aws autoscaling start-instance-refresh \
+            --auto-scaling-group-name todo-app \
+            --preferences '{"MinHealthyPercentage": 100, "MaxHealthyPercentage": 200, "InstanceWarmup": 420}' \
+            --query InstanceRefreshId --output text)
+
+          # Check every 15 seconds, for up to 30 minutes.
+          for _ in {1..120}; do
+            STATUS=$(aws autoscaling describe-instance-refreshes \
+              --auto-scaling-group-name todo-app --instance-refresh-ids "$ID" \
+              --query 'InstanceRefreshes[0].Status' --output text)
+            echo "$STATUS"
+            case "$STATUS" in
+              Successful) exit 0 ;;
+              Pending | InProgress | Baking) sleep 15 ;;
+              *) break ;;
+            esac
+          done
+          echo "::error::The new version didn't become healthy."
+          exit 1
+
+      # Put the old version number back before stopping the deployment, so any
+      # server started after this runs the old version.
+      - name: Go back to the old version
+        if: (failure() || cancelled()) && steps.version.outputs.old
+        run: |
+          aws ssm put-parameter --name /todo/app-version --value "${{ steps.version.outputs.old }}" --overwrite
+          aws autoscaling cancel-instance-refresh --auto-scaling-group-name todo-app || true

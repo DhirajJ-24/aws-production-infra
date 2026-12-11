@@ -28,9 +28,3 @@ variable "my_ip" {
   description = "Your home IP address, the only one allowed to open the app"
   type        = string
 }
-
-variable "app_version" {
-  description = "The tag of the Docker image to run"
-  type        = string
-  default     = "v1"
-}
