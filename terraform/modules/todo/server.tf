@@ -4,14 +4,15 @@ data "aws_ecr_repository" "app" {
   name = "todo-app"
 }
 
+# Each copy has its own, so deploying to dev doesn't change what prod runs.
 data "aws_ssm_parameter" "app_version" {
-  name = "/todo/app-version"
+  name = "/todo/${var.env}/app-version"
 }
 
 # ---------- IAM role: what EC2 is allowed to do ----------
 
 resource "aws_iam_role" "app" {
-  name = "todo-app"
+  name = "todo-${var.env}-app"
 
   # Only EC2 servers can use this role.
   assume_role_policy = jsonencode({
@@ -32,7 +33,7 @@ resource "aws_iam_role_policy_attachment" "ecr" {
 
 # Allow reading two settings, and logging in with Session Manager.
 resource "aws_iam_role_policy" "ssm" {
-  name = "todo-ssm"
+  name = "todo-${var.env}-ssm"
   role = aws_iam_role.app.name
 
   policy = jsonencode({
@@ -62,7 +63,7 @@ resource "aws_iam_role_policy" "ssm" {
 
 # Allow saving the app's messages in CloudWatch.
 resource "aws_iam_role_policy" "logs" {
-  name = "todo-logs"
+  name = "todo-${var.env}-logs"
   role = aws_iam_role.app.name
 
   policy = jsonencode({
@@ -77,7 +78,7 @@ resource "aws_iam_role_policy" "logs" {
 
 # EC2 needs the role wrapped in an "instance profile".
 resource "aws_iam_instance_profile" "app" {
-  name = "todo-app"
+  name = "todo-${var.env}-app"
   role = aws_iam_role.app.name
 }
 
@@ -89,7 +90,7 @@ data "aws_ssm_parameter" "amazon_linux" {
 }
 
 resource "aws_launch_template" "app" {
-  name                   = "todo-app"
+  name                   = "todo-${var.env}-app"
   image_id               = data.aws_ssm_parameter.amazon_linux.insecure_value
   instance_type          = "t4g.micro"
   vpc_security_group_ids = [aws_security_group.app.id]
@@ -109,18 +110,19 @@ resource "aws_launch_template" "app" {
   }))
 }
 
-# ---------- Auto Scaling group: keeps one server running ----------
+# ---------- Auto Scaling group: keeps the servers running ----------
 
 resource "aws_autoscaling_group" "app" {
-  name                = "todo-app"
+  name                = "todo-${var.env}-app"
   vpc_zone_identifier = [for subnet in aws_subnet.app : subnet.id]
   target_group_arns   = [aws_lb_target_group.app.arn]
 
-  desired_capacity = 1
-  min_size         = 1
-  max_size         = 2 # room for a new server to start before the old one stops
+  # Spread over both private subnets. With 2 servers, AWS puts one in each AZ.
+  desired_capacity = var.servers
+  min_size         = var.servers
+  max_size         = var.servers * 2 # room for new servers to start before the old ones stop
 
-  # Replace a server that fails the load balancer's health check. New servers
+  # Replace any server that fails the load balancer's health check. New servers
   # get 5 minutes to start first.
   health_check_type         = "ELB"
   health_check_grace_period = 300
@@ -130,7 +132,7 @@ resource "aws_autoscaling_group" "app" {
     version = aws_launch_template.app.latest_version
   }
 
-  # When the launch template changes, start a new server, then remove the old one.
+  # When the launch template changes, start new servers, then remove the old ones.
   instance_refresh {
     strategy = "Rolling"
     preferences {
@@ -143,7 +145,7 @@ resource "aws_autoscaling_group" "app" {
   # The name and project shown on the server in the EC2 console.
   tag {
     key                 = "Name"
-    value               = "todo-app"
+    value               = "todo-${var.env}-app"
     propagate_at_launch = true
   }
 

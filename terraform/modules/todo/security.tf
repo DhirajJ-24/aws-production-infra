@@ -5,11 +5,11 @@
 # ---------- Load balancer ----------
 
 resource "aws_security_group" "alb" {
-  name        = "todo-alb"
+  name        = "todo-${var.env}-alb"
   description = "Load balancer"
   vpc_id      = data.aws_vpc.default.id
 
-  tags = { Name = "todo-alb" }
+  tags = { Name = "todo-${var.env}-alb" }
 }
 
 # In: only your IP address. "/32" means exactly one address.
@@ -33,11 +33,11 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_app" {
 # ---------- EC2 ----------
 
 resource "aws_security_group" "app" {
-  name        = "todo-app"
+  name        = "todo-${var.env}-app"
   description = "EC2 server"
   vpc_id      = data.aws_vpc.default.id
 
-  tags = { Name = "todo-app" }
+  tags = { Name = "todo-${var.env}-app" }
 }
 
 # In: only from the load balancer.
@@ -59,11 +59,11 @@ resource "aws_vpc_security_group_egress_rule" "app_to_anywhere" {
 # ---------- Database ----------
 
 resource "aws_security_group" "db" {
-  name        = "todo-db"
+  name        = "todo-${var.env}-db"
   description = "RDS database"
   vpc_id      = data.aws_vpc.default.id
 
-  tags = { Name = "todo-db" }
+  tags = { Name = "todo-${var.env}-db" }
 }
 
 # In: only from EC2. There is no "out" rule, so it can't start connections.

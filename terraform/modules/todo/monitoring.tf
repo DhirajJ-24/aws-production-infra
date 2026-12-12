@@ -1,7 +1,7 @@
 # ---------- Logs: the app's messages ----------
 
 resource "aws_cloudwatch_log_group" "app" {
-  name              = "/todo/app"
+  name              = "/todo/${var.env}/app"
   retention_in_days = 7
 }
 
@@ -14,8 +14,8 @@ data "aws_sns_topic" "alerts" {
 
 # No healthy server for 5 minutes.
 resource "aws_cloudwatch_metric_alarm" "app_down" {
-  alarm_name        = "todo-app-down"
-  alarm_description = "The app is down: there is no healthy server."
+  alarm_name        = "todo-${var.env}-app-down"
+  alarm_description = "The ${var.env} app is down: there is no healthy server."
 
   namespace   = "AWS/ApplicationELB"
   metric_name = "HealthyHostCount"
@@ -37,8 +37,8 @@ resource "aws_cloudwatch_metric_alarm" "app_down" {
 
 # 5 or more errors in 5 minutes.
 resource "aws_cloudwatch_metric_alarm" "app_errors" {
-  alarm_name        = "todo-app-errors"
-  alarm_description = "The app is returning errors."
+  alarm_name        = "todo-${var.env}-app-errors"
+  alarm_description = "The ${var.env} app is returning errors."
 
   namespace   = "AWS/ApplicationELB"
   metric_name = "HTTPCode_Target_5XX_Count"
@@ -58,10 +58,10 @@ resource "aws_cloudwatch_metric_alarm" "app_errors" {
   ok_actions    = [data.aws_sns_topic.alerts.arn]
 }
 
-# EC2 CPU above 80% for 10 minutes.
+# Average CPU of the EC2 servers above 80% for 10 minutes.
 resource "aws_cloudwatch_metric_alarm" "server_busy" {
-  alarm_name        = "todo-server-busy"
-  alarm_description = "The EC2 server's CPU is above 80%."
+  alarm_name        = "todo-${var.env}-server-busy"
+  alarm_description = "The ${var.env} EC2 servers' average CPU is above 80%."
 
   namespace   = "AWS/EC2"
   metric_name = "CPUUtilization"
@@ -79,8 +79,8 @@ resource "aws_cloudwatch_metric_alarm" "server_busy" {
 
 # Database CPU above 80% for 10 minutes.
 resource "aws_cloudwatch_metric_alarm" "db_busy" {
-  alarm_name        = "todo-db-busy"
-  alarm_description = "The database's CPU is above 80%."
+  alarm_name        = "todo-${var.env}-db-busy"
+  alarm_description = "The ${var.env} database's CPU is above 80%."
 
   namespace   = "AWS/RDS"
   metric_name = "CPUUtilization"
@@ -98,8 +98,8 @@ resource "aws_cloudwatch_metric_alarm" "db_busy" {
 
 # Less than 2 GB of database storage left.
 resource "aws_cloudwatch_metric_alarm" "db_storage" {
-  alarm_name        = "todo-db-storage"
-  alarm_description = "The database has less than 2 GB of free storage."
+  alarm_name        = "todo-${var.env}-db-storage"
+  alarm_description = "The ${var.env} database has less than 2 GB of free storage."
 
   namespace   = "AWS/RDS"
   metric_name = "FreeStorageSpace"
@@ -136,7 +136,7 @@ locals {
 }
 
 resource "aws_cloudwatch_dashboard" "main" {
-  dashboard_name = "todo"
+  dashboard_name = "todo-${var.env}"
 
   # Make one graph for each entry in the list above, four to a row.
   dashboard_body = jsonencode({

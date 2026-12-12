@@ -9,18 +9,19 @@ resource "aws_ecr_repository" "app" {
   force_delete = true
 }
 
-# Keep the newest 5 images and delete older ones automatically.
+# Keep the newest 15 images and delete older ones automatically. Enough that
+# a few pushes to dev can't delete the image prod is still running.
 resource "aws_ecr_lifecycle_policy" "app" {
   repository = aws_ecr_repository.app.name
 
   policy = jsonencode({
     rules = [{
       rulePriority = 1
-      description  = "Keep the newest 5 images"
+      description  = "Keep the newest 15 images"
       selection = {
         tagStatus   = "any"
         countType   = "imageCountMoreThan"
-        countNumber = 5
+        countNumber = 15
       }
       action = { type = "expire" }
     }]

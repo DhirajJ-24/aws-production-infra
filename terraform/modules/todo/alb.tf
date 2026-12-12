@@ -1,7 +1,7 @@
-# The load balancer gives the app a web address and passes visitors to EC2.
+# The load balancer gives the app a web address and shares visitors between the servers.
 
 resource "aws_lb" "main" {
-  name               = "todo-alb"
+  name               = "todo-${var.env}-alb"
   load_balancer_type = "application"
   subnets            = [for subnet in data.aws_subnet.public : subnet.id]
   security_groups    = [aws_security_group.alb.id]
@@ -10,7 +10,7 @@ resource "aws_lb" "main" {
 # The target group is the list of servers to send visitors to. Auto Scaling
 # adds and removes servers for us.
 resource "aws_lb_target_group" "app" {
-  name     = "todo-app"
+  name     = "todo-${var.env}-app"
   vpc_id   = data.aws_vpc.default.id
   protocol = "HTTP"
   port     = 8000

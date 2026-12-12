@@ -1,4 +1,4 @@
-# Shown after "terraform apply".
+# Passed back to the dev or prod folder.
 
 output "vpc_id" {
   value = data.aws_vpc.default.id

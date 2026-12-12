@@ -9,7 +9,7 @@ ephemeral "random_password" "db" {
 
 # Saved encrypted in Parameter Store, where EC2 will read it.
 resource "aws_ssm_parameter" "db_password" {
-  name             = "/todo/db-password"
+  name             = "/todo/${var.env}/db-password"
   type             = "SecureString"
   value_wo         = ephemeral.random_password.db.result
   value_wo_version = 1
@@ -19,12 +19,12 @@ resource "aws_ssm_parameter" "db_password" {
 
 # The subnets RDS may use: the two private DB subnets.
 resource "aws_db_subnet_group" "main" {
-  name       = "todo-db"
+  name       = "todo-${var.env}-db"
   subnet_ids = [for subnet in aws_subnet.db : subnet.id]
 }
 
 resource "aws_db_instance" "main" {
-  identifier     = "todo-db"
+  identifier     = "todo-${var.env}-db"
   engine         = "postgres"
   engine_version = "17"
   instance_class = "db.t4g.micro"

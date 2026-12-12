@@ -23,7 +23,7 @@ resource "aws_subnet" "app" {
   cidr_block        = each.value
   availability_zone = "${var.aws_region}${each.key}"
 
-  tags = { Name = "todo-app-${each.key}" }
+  tags = { Name = "todo-${var.env}-app-${each.key}" }
 }
 
 resource "aws_subnet" "db" {
@@ -33,7 +33,7 @@ resource "aws_subnet" "db" {
   cidr_block        = each.value
   availability_zone = "${var.aws_region}${each.key}"
 
-  tags = { Name = "todo-db-${each.key}" }
+  tags = { Name = "todo-${var.env}-db-${each.key}" }
 }
 
 # ---------- NAT gateway ----------
@@ -43,7 +43,7 @@ resource "aws_subnet" "db" {
 resource "aws_eip" "nat" {
   domain = "vpc"
 
-  tags = { Name = "todo-nat" }
+  tags = { Name = "todo-${var.env}-nat" }
 }
 
 # It sits in a public subnet, because it needs the internet itself.
@@ -51,7 +51,7 @@ resource "aws_nat_gateway" "main" {
   allocation_id = aws_eip.nat.id
   subnet_id     = data.aws_subnet.public["a"].id
 
-  tags = { Name = "todo-nat" }
+  tags = { Name = "todo-${var.env}-nat" }
 }
 
 # ---------- Private route tables ----------
@@ -60,7 +60,7 @@ resource "aws_nat_gateway" "main" {
 resource "aws_route_table" "app" {
   vpc_id = data.aws_vpc.default.id
 
-  tags = { Name = "todo-app" }
+  tags = { Name = "todo-${var.env}-app" }
 }
 
 # Traffic to the internet goes out through the NAT gateway.
@@ -74,7 +74,7 @@ resource "aws_route" "app_internet" {
 resource "aws_route_table" "db" {
   vpc_id = data.aws_vpc.default.id
 
-  tags = { Name = "todo-db" }
+  tags = { Name = "todo-${var.env}-db" }
 }
 
 # ---------- Connect each private subnet to its route table ----------

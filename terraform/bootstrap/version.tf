@@ -1,6 +1,10 @@
-# The version of the app that EC2 runs. GitHub Actions updates it on each deploy.
+# The version of the app each copy runs: /todo/dev/app-version and
+# /todo/prod/app-version. GitHub Actions updates them on each deploy.
+# Separate, so deploying to dev doesn't change what prod runs.
 resource "aws_ssm_parameter" "app_version" {
-  name  = "/todo/app-version"
+  for_each = toset(["dev", "prod"])
+
+  name  = "/todo/${each.key}/app-version"
   type  = "String"
   value = "none" # only a starting value
 

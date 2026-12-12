@@ -1,0 +1,100 @@
+# Deploys one version of the app to dev or prod. deploy.yml uses it twice.
+name: Deploy to
+
+on:
+  workflow_call:
+    inputs:
+      env:
+        description: '"dev" or "prod"'
+        type: string
+        required: true
+      version:
+        description: The image to run, such as f495d62
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    # The GitHub environment. "production" waits here until you click Approve,
+    # and only it can use the prod role.
+    environment: ${{ inputs.env == 'prod' && 'production' || 'dev' }}
+
+    # Deploy to each copy one push at a time. Dev and prod have separate lines,
+    # so a push waiting for your approval doesn't hold up dev.
+    concurrency:
+      group: deploy-${{ inputs.env }}
+
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write # lets GitHub prove to AWS who it is
+
+    env:
+      VERSION: ${{ inputs.version }}
+      PARAM: /todo/${{ inputs.env }}/app-version
+      GROUP: todo-${{ inputs.env }}-app
+
+    steps:
+      - name: Log in to AWS
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ inputs.env == 'prod' && secrets.AWS_PROD_ROLE_ARN || secrets.AWS_ROLE_ARN }}
+          aws-region: ap-south-2
+          mask-aws-account-id: true # this repo's logs are public
+
+      - name: Check the image is in ECR
+        run: aws ecr describe-images --repository-name todo-app --image-ids "imageTag=$VERSION" > /dev/null
+
+      - name: Save the version
+        id: version
+        run: |
+          OLD=$(aws ssm get-parameter --name "$PARAM" --query Parameter.Value --output text)
+          echo "old=$OLD" >> "$GITHUB_OUTPUT"
+          aws ssm put-parameter --name "$PARAM" --value "$VERSION" --overwrite
+
+      - name: Replace the servers
+        run: |
+          GROUPS_FOUND=$(aws autoscaling describe-auto-scaling-groups \
+            --auto-scaling-group-names "$GROUP" \
+            --query 'length(AutoScalingGroups)' --output text)
+          if [ "$GROUPS_FOUND" = 0 ]; then
+            echo "::notice::The ${{ inputs.env }} servers are off. They will run this version when they're turned on."
+            exit 0
+          fi
+
+          # Start new servers before removing the old ones. New ones must run
+          # for 7 minutes first, because health checks only count after 5.
+          ID=$(aws autoscaling start-instance-refresh \
+            --auto-scaling-group-name "$GROUP" \
+            --preferences '{"MinHealthyPercentage": 100, "MaxHealthyPercentage": 200, "InstanceWarmup": 420}' \
+            --query InstanceRefreshId --output text)
+
+          # Check every 15 seconds, for up to 30 minutes.
+          for _ in {1..120}; do
+            STATUS=$(aws autoscaling describe-instance-refreshes \
+              --auto-scaling-group-name "$GROUP" --instance-refresh-ids "$ID" \
+              --query 'InstanceRefreshes[0].Status' --output text)
+            echo "$STATUS"
+            case "$STATUS" in
+              Successful) exit 0 ;;
+              Pending | InProgress | Baking) sleep 15 ;;
+              *) break ;;
+            esac
+          done
+          echo "::error::The new version didn't become healthy."
+          exit 1
+
+      # Put the old version number back before stopping the deployment, so any
+      # server started after this runs the old version.
+      - name: Go back to the old version
+        if: (failure() || cancelled()) && steps.version.outputs.old
+        env:
+          OLD: ${{ steps.version.outputs.old }}
+        run: |
+          aws ssm put-parameter --name "$PARAM" --value "$OLD" --overwrite
+          aws autoscaling cancel-instance-refresh --auto-scaling-group-name "$GROUP" || true
