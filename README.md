@@ -23,9 +23,9 @@ EC2 Auto Scaling, RDS, ECR, IAM).
 
 - [x] To-do app running in Docker
 - [x] AWS infrastructure with Terraform
-- [ ] Automatic deployment with GitHub Actions
-- [ ] Monitoring and alarms with CloudWatch
-- [ ] Separate dev and prod environments
+- [x] Automatic deployment with GitHub Actions
+- [x] Monitoring and alarms with CloudWatch
+- [x] Separate dev and prod environments
 
 The AWS environment is turned off when not in use, so there's no live link.
 
