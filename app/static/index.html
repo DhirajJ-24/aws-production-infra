@@ -10,20 +10,20 @@
 <body>
   <main>
     <h1>To-do Checklist</h1>
+    <p id="summary"></p>
+    <div class="progress" aria-hidden="true"><div id="progress-bar"></div></div>
 
     <form id="add-form">
       <input id="title" aria-label="New task" placeholder="What do you need to do?" maxlength="200" required>
       <button>Add</button>
     </form>
 
-    <label>Show
-      <select id="filter">
-        <option value="">All</option>
-        <option value="todo">To do</option>
-        <option value="in_progress">In progress</option>
-        <option value="done">Done</option>
-      </select>
-    </label>
+    <nav id="filters" aria-label="Show tasks">
+      <button data-status="" aria-pressed="true">All <span></span></button>
+      <button data-status="todo" aria-pressed="false">To do <span></span></button>
+      <button data-status="in_progress" aria-pressed="false">In progress <span></span></button>
+      <button data-status="done" aria-pressed="false">Done <span></span></button>
+    </nav>
 
     <p id="message" role="status"></p>
     <ul id="tasks"></ul>

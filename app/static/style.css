@@ -1,41 +1,175 @@
+/* Colours, set once here. The page is dark only. */
+:root {
+  color-scheme: dark; /* dark dropdown menus and scrollbars too */
+  --page: #18181b;
+  --row: #202024;
+  --row-hover: #27272c;
+  --row-border: #2a2a2f;
+  --line: #3f3f46;
+  --text: #fafafa;
+  --muted: #a1a1aa;
+  --faint: #71717a;
+  --violet: #8b5cf6;
+  --grey-pill: #2e2e33;
+  --grey-text: #d4d4d8;
+  --amber: #f59e0b;
+  --amber-pill: rgba(245, 158, 11, 0.16);
+  --amber-text: #fbbf24;
+  --green: #16a34a;
+  --green-pill: rgba(34, 197, 94, 0.16);
+  --green-text: #4ade80;
+  --red: #ef4444;
+}
+
 * { box-sizing: border-box; }
+
+/* The colour goes on html as well as body, so it fills the whole window
+   even when the list is short or the page scrolls. */
+html { min-height: 100%; background: var(--page); }
 
 body {
   margin: 0;
-  padding: 2rem 1rem;
-  background: #f3f4f6;
-  color: #1f2937;
-  font-family: system-ui, sans-serif;
+  padding: 3rem 1rem;
+  background: var(--page);
+  color: var(--text);
+  font-family: -apple-system, system-ui, sans-serif;
 }
 
 main { max-width: 600px; margin: 0 auto; }
 
-input, select, button {
-  padding: 0.5rem 0.75rem;
-  border: 1px solid #9ca3af;
-  border-radius: 6px;
-  background: white;
+h1 { margin: 0; font-size: 1.9rem; letter-spacing: -0.02em; }
+
+#summary { margin: 0.25rem 0 1rem; color: var(--muted); font-size: 0.95rem; }
+
+.progress {
+  height: 6px;
+  margin-bottom: 1.5rem;
+  border-radius: 99px;
+  background: var(--line);
+  overflow: hidden;
+}
+#progress-bar {
+  width: 0;
+  height: 100%;
+  border-radius: 99px;
+  background: #22c55e;
+  transition: width 0.3s;
+}
+
+button { cursor: pointer; font: inherit; }
+
+/* Add form */
+form { display: flex; gap: 0.5rem; margin-bottom: 1.25rem; }
+form input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--page);
   color: inherit;
   font: inherit;
 }
+form input:focus {
+  outline: none;
+  border-color: var(--violet);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25);
+}
+form button {
+  padding: 0.7rem 1.2rem;
+  border: none;
+  border-radius: 10px;
+  background: var(--violet);
+  color: white;
+  font-weight: 600;
+}
+form button:hover { background: #7c3aed; }
 
-button { cursor: pointer; }
+/* Filter buttons */
+#filters { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1rem; }
+#filters button {
+  padding: 0.4rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+#filters button:hover { color: var(--text); }
+#filters button[aria-pressed="true"] {
+  border-color: var(--violet);
+  background: var(--violet);
+  color: white;
+}
+#filters span { margin-left: 0.2rem; opacity: 0.6; }
 
-form { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
-form input { flex: 1; min-width: 0; }
-form button { border-color: #1d4ed8; background: #1d4ed8; color: white; }
+#message { margin: 0 0 0.75rem; color: var(--muted); }
+#message:empty { display: none; }
 
-ul { padding: 0; list-style: none; }
+/* Task rows */
+ul { margin: 0; padding: 0; list-style: none; }
 
 li {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.75rem;
   margin-bottom: 0.5rem;
-  padding: 0.75rem;
-  border-radius: 6px;
-  background: white;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--row-border);
+  border-left: 4px solid var(--faint);
+  border-radius: 10px;
+  background: var(--row);
+  transition: background 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+li:hover {
+  background: var(--row-hover);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  transform: translateY(-1px);
+}
+li.in_progress { border-left-color: var(--amber); }
+li.done { border-left-color: var(--green); }
+
+li input[type="checkbox"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--green);
+  cursor: pointer;
 }
 
-li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-li.done span { color: #6b7280; text-decoration: line-through; }
+.text { flex: 1; min-width: 0; }
+.title { display: block; overflow-wrap: anywhere; }
+.added { font-size: 0.8rem; color: var(--faint); }
+li.done .title { color: var(--faint); text-decoration: line-through; }
+
+/* The status dropdown, styled as a coloured pill */
+li select {
+  padding: 0.25rem 0.6rem;
+  border: none;
+  border-radius: 99px;
+  background: var(--grey-pill);
+  color: var(--grey-text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+li.in_progress select { background: var(--amber-pill); color: var(--amber-text); }
+li.done select { background: var(--green-pill); color: var(--green-text); }
+
+/* Delete: faint until you point at the row */
+.delete {
+  padding: 0 0.25rem;
+  border: none;
+  background: none;
+  color: #52525b;
+  font-size: 1.1rem;
+}
+li:hover .delete, .delete:focus-visible { color: var(--red); }
+
+/* A visible ring when moving around with the keyboard */
+button:focus-visible, select:focus-visible, input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
